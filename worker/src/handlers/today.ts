@@ -69,6 +69,9 @@ export async function computeDaySummary(
 ): Promise<DaySummary> {
   const intake = await sumFood(env, user.lineUserId, date);
   const burn = await sumExercise(env, user.lineUserId, date);
+  // 今天有無任何記錄。無記錄時 computeDay 會把 intake=0 算成 deficit=tdee、met=true,
+  // 那是「沒吃東西」的假達標;streak 不能因此 +1 (與 dashboard.ts / metRange 一致)。
+  const logged = intake > 0 || burn > 0;
   const result = computeDay({
     tdee: user.tdee,
     intake,
@@ -85,8 +88,8 @@ export async function computeDaySummary(
     streak = currentStreak(metRange(date, STREAK_WINDOW_DAYS, 0, totals, user));
   } else {
     streak = currentStreak(metRange(date, STREAK_WINDOW_DAYS, 1, totals, user));
-    // 結算後才把今天計入;未結算前即使達標也先不 +1。
-    if (result.met && settled) streak += 1;
+    // 結算後才把今天計入;未結算前即使達標也先不 +1。無記錄日不算達標。
+    if (result.met && settled && logged) streak += 1;
   }
 
   const cum = await getCumulativeStats(env, user.lineUserId);

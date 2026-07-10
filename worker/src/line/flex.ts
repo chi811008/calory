@@ -66,10 +66,62 @@ function progressBar(pct: number, color: string) {
   };
 }
 
+/** LIFF「看圖表」按鈕 footer;沒給 liffUrl 則不顯示。即時卡與尚無記錄卡共用。 */
+function liffFooter(liffUrl?: string): object | undefined {
+  if (!liffUrl) return undefined;
+  return {
+    type: 'box',
+    layout: 'vertical',
+    contents: [
+      {
+        type: 'button',
+        style: 'primary',
+        color: COLOR.met,
+        action: { type: 'uri', label: '📊 看圖表', uri: liffUrl },
+      },
+    ],
+  };
+}
+
 export function feedbackFlex(d: FeedbackData): object {
   const { result } = d;
 
   const settled = d.settled ?? true;
+
+  // 尚無記錄的已結算日:intake=0 會讓 result 變成 deficit=tdee、met=true 的假達標,
+  // 不能套用赤字/達標文案。改回一張中性卡,誠實顯示「今天還沒有任何記錄」。
+  // (進行中且沒記錄不走這裡:「還可以吃 X 卡」是合理的邀請,不誤導。)
+  const logged = d.intake > 0 || d.exerciseBurn > 0;
+  if (settled && !logged) {
+    const contents: object[] = [
+      { type: 'text', text: d.headline, size: 'sm', color: COLOR.sub },
+      {
+        type: 'text',
+        text: '今天還沒有任何記錄',
+        weight: 'bold',
+        size: 'xl',
+        color: COLOR.sub,
+        wrap: true,
+      },
+      {
+        type: 'text',
+        text: '記一筆就能開始今天的赤字 💪',
+        size: 'sm',
+        color: COLOR.sub,
+        wrap: true,
+        margin: 'md',
+      },
+      row('連續達標', d.streak > 0 ? `🔥 ${d.streak} 天` : '尚未開始'),
+    ];
+    const bubble: Record<string, unknown> = {
+      type: 'bubble',
+      body: { type: 'box', layout: 'vertical', spacing: 'md', contents },
+    };
+    const footer = liffFooter(d.liffUrl);
+    if (footer) bubble.footer = footer;
+    return { type: 'flex', altText: '今天還沒有任何記錄', contents: bubble };
+  }
+
   // 還可以吃多少仍能達標 (負值 = 已吃超出達標額度)。進行中的核心數字。
   const budget = result.deficit - d.targetDeficit;
 
@@ -203,20 +255,8 @@ export function feedbackFlex(d: FeedbackData): object {
     body: { type: 'box', layout: 'vertical', spacing: 'md', contents: bodyContents },
   };
 
-  if (d.liffUrl) {
-    bubble.footer = {
-      type: 'box',
-      layout: 'vertical',
-      contents: [
-        {
-          type: 'button',
-          style: 'primary',
-          color: COLOR.met,
-          action: { type: 'uri', label: '📊 看圖表', uri: d.liffUrl },
-        },
-      ],
-    };
-  }
+  const footer = liffFooter(d.liffUrl);
+  if (footer) bubble.footer = footer;
 
   return { type: 'flex', altText: statusText, contents: bubble };
 }
